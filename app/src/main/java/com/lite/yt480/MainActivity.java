@@ -54,7 +54,7 @@ public class MainActivity extends Activity {
     // Chất lượng: tên hiển thị và tên nội bộ của YouTube (mặc định 1080p)
     private static final String[] Q_NAMES = {"360p", "480p", "720p", "1080p"};
     private static final String[] Q_VALS = {"medium", "large", "hd720", "hd1080"};
-    private static final int DEFAULT_Q = 3;
+    private static final int DEFAULT_Q = 2; // 720p (box yếu: 1080p dễ lag)
     // Cỡ chữ của trang (%)
     private static final int[] ZOOMS = {100, 125, 150, 175, 200};
 
@@ -89,7 +89,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
+                | WindowManager.LayoutParams.FLAG_FULLSCREEN);
         prefs = getSharedPreferences("yt480", MODE_PRIVATE);
         injectJs = readAsset("inject.js");
 
@@ -103,6 +104,7 @@ public class MainActivity extends Activity {
         root.addView(web, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         setContentView(root);
+        enterImmersive();
 
         setupWebView();
         applyZoom();
@@ -406,6 +408,8 @@ public class MainActivity extends Activity {
         web.setVerticalScrollBarEnabled(false);
         web.setHorizontalScrollBarEnabled(false);
         web.addJavascriptInterface(new Bridge(), "YT480");
+        // Cho phép soi lỗi JS qua chrome://inspect (chỉ khi cắm adb); có thể xóa dòng này sau khi chạy ổn
+        WebView.setWebContentsDebuggingEnabled(true);
 
         CookieManager cm = CookieManager.getInstance();
         cm.setAcceptCookie(true);
@@ -510,7 +514,7 @@ public class MainActivity extends Activity {
         customView = null;
         web.setVisibility(View.VISIBLE);
         web.requestFocus();
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+        enterImmersive();
         if (customCallback != null) {
             customCallback.onCustomViewHidden();
             customCallback = null;
@@ -541,6 +545,12 @@ public class MainActivity extends Activity {
                         }
                     });
         }
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean hasFocus) {
+        super.onWindowFocusChanged(hasFocus);
+        if (hasFocus) enterImmersive();
     }
 
     @Override
