@@ -29,6 +29,15 @@
       if (a === undefined) W.YT480[fn](); else W.YT480[fn](a);
     } catch (e) {}
   }
+  // YouTube bật Trusted Types: gán innerHTML bằng chuỗi sẽ ném lỗi -> luôn dựng phần tử bằng DOM
+  function mk(tag, attrs, text, parent) {
+    var e = document.createElement(tag), k;
+    if (attrs) for (k in attrs) if (Object.prototype.hasOwnProperty.call(attrs, k)) e.setAttribute(k, attrs[k]);
+    if (text !== undefined && text !== null) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  }
+  function clearKids(e) { while (e.firstChild) e.removeChild(e.firstChild); }
   function store(k, v) { try { if (v === undefined) return localStorage.getItem(k); localStorage.setItem(k, v); } catch (e) {} return null; }
 
   // ---------- 1) Quảng cáo: gỡ dữ liệu quảng cáo khỏi phản hồi của YouTube ----------
@@ -400,7 +409,7 @@
   function renderHist() {
     if (!histEl) return;
     var a = loadHist(), i, b, t;
-    histEl.innerHTML = '';
+    clearKids(histEl);
     if (!a.length) { histEl.style.display = 'none'; return; }
     t = document.createElement('div');
     t.className = '__ht';
@@ -432,28 +441,26 @@
     if (tbEl && document.documentElement.contains(tbEl)) return;
     tbEl = document.createElement('div');
     tbEl.id = '__yttb';
-    tbEl.innerHTML = '<button id="__ytsf" class="__tbb"></button>' +
-      '<button id="__ytgo" class="__tbb">Tìm</button>' +
-      '<button id="__ythome" class="__tbb">Trang chủ</button>' +
-      '<button id="__ytset" class="__tbb">Cài đặt</button>';
+    mk('button', { id: '__ytsf', 'class': '__tbb' }, '', tbEl);
+    mk('button', { id: '__ytgo', 'class': '__tbb' }, 'Tìm', tbEl);
+    mk('button', { id: '__ythome', 'class': '__tbb' }, 'Trang chủ', tbEl);
+    mk('button', { id: '__ytset', 'class': '__tbb' }, 'Cài đặt', tbEl);
     document.documentElement.appendChild(tbEl);
 
     kbEl = document.createElement('div');
     kbEl.id = '__ytkb';
-    var html = '', r, c;
+    var r, c, row, kb1;
     for (r = 0; r < KROWS.length; r++) {
-      html += '<div class="__kr">';
+      row = mk('div', { 'class': '__kr' }, null, kbEl);
       for (c = 0; c < KROWS[r].length; c++) {
         var k = KROWS[r][c], sp = KLABEL[k] !== undefined;
-        html += '<button class="__k' + (sp ? ' sp' : '') + '" data-k="' + k + '">' + (sp ? KLABEL[k] : k) + '</button>';
+        mk('button', { 'class': '__k' + (sp ? ' sp' : ''), 'data-k': k }, sp ? KLABEL[k] : k, row);
       }
-      html += '</div>';
     }
-    html += '<div class="__kr">' +
-      '<button class="__k sp" data-k="telex" style="flex:3"></button>' +
-      '<button class="__k sp" data-k="space" style="flex:5">Dấu cách</button>' +
-      '<button class="__k sp" data-k="go" style="flex:2">Tìm</button></div>';
-    kbEl.innerHTML = html;
+    row = mk('div', { 'class': '__kr' }, null, kbEl);
+    kb1 = mk('button', { 'class': '__k sp', 'data-k': 'telex' }, '', row); kb1.style.flex = '3';
+    kb1 = mk('button', { 'class': '__k sp', 'data-k': 'space' }, 'Dấu cách', row); kb1.style.flex = '5';
+    kb1 = mk('button', { 'class': '__k sp', 'data-k': 'go' }, 'Tìm', row); kb1.style.flex = '2';
     document.documentElement.appendChild(kbEl);
 
     histEl = document.createElement('div');
@@ -915,8 +922,11 @@
     if (osd && document.documentElement.contains(osd)) return;
     osd = document.createElement('div');
     osd.id = '__ytosd';
-    osd.innerHTML = '<div id="__ytosd-c"></div><div id="__ytosd-b"><div id="__ytosd-t"></div>' +
-      '<div id="__ytosd-bar"><div id="__ytosd-fill"></div></div><div id="__ytosd-time"></div></div>';
+    mk('div', { id: '__ytosd-c' }, '', osd);
+    var ob = mk('div', { id: '__ytosd-b' }, null, osd);
+    mk('div', { id: '__ytosd-t' }, '', ob);
+    mk('div', { id: '__ytosd-bar' }, null, ob).appendChild(mk('div', { id: '__ytosd-fill' }));
+    mk('div', { id: '__ytosd-time' }, '', ob);
     document.documentElement.appendChild(osd);
   }
   function fmt(s) {
@@ -1033,7 +1043,9 @@
         if (C.shorts) hideShorts();
         if (/^\/results/.test(location.pathname)) gridResults();
       }
-    } catch (e) {}
+    } catch (e) {
+      if (!W.__yt480err) { W.__yt480err = 1; try { console.error('YT480 tick error: ' + e + ' @ ' + (e && e.stack)); } catch (e2) {} }
+    }
   }
   setInterval(tick, 500);
 
