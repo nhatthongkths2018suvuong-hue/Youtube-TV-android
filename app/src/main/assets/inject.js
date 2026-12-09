@@ -138,7 +138,10 @@
     'html.__noads ytm-in-feed-ad-layout-renderer,html.__noads ytm-companion-slot,html.__noads ytm-brand-video-singleton-renderer,',
     'html.__noads ytm-display-ad-renderer,html.__noads .ad-container,html.__noads #masthead-ad{display:none!important}',
     // Viền chọn bằng remote
-    '.__yf{outline:5px solid #ffd400!important;outline-offset:-5px!important}',
+    '.__yf{outline:3px solid #ffd400!important;outline-offset:-3px!important}',
+    // Khung chọn vẽ bằng 1 lớp phủ riêng (do updateRing điều khiển) để ảnh/thumbnail không che được
+    '#__ytring{position:fixed;display:none;box-sizing:border-box;border:5px solid #ffd400;border-radius:6px;pointer-events:none;z-index:2147481900}',
+    '#__ytkb{transform-origin:top right}',
     // Thanh công cụ + bàn phím
     '#__yttb{position:fixed;top:0;left:0;right:0;height:' + TB_H + 'px;display:flex;align-items:center;padding:0 24px;',
     'box-sizing:border-box;background:#181818;z-index:2147482000;font-family:Roboto,Arial,sans-serif}',
@@ -164,7 +167,7 @@
     // Toàn màn hình "giả" cho trang xem video
     '.__fsh{display:none!important}',
     'html.__fs,html.__fs body{overflow:hidden!important;background:#000!important}',
-    'html.__fs #__yttb,html.__fs #__ytkb,html.__fs #__ythist{display:none!important}',
+    'html.__fs #__yttb,html.__fs #__ytkb,html.__fs #__ythist,html.__fs #__ytring{display:none!important}',
     '.__fsa{position:fixed!important;top:0!important;left:0!important;right:0!important;bottom:0!important;',
     'width:100vw!important;height:100vh!important;max-width:none!important;max-height:none!important;',
     'min-width:0!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;',
@@ -434,6 +437,24 @@
     if (histEl) {
       if (on) renderHist(); else histEl.style.display = 'none';
     }
+    if (on) layoutKb();
+  }
+
+  // Bàn phím co giãn theo bề ngang màn hình (thiết kế gốc rộng 660px): ~46% bề ngang, tối thiểu 340px, tối đa 800px.
+  // Màn hình hẹp (< 900px, vd. điện thoại ở chế độ TV): bàn phím tràn ngang, lịch sử nằm bên dưới.
+  function layoutKb() {
+    if (!kbEl || !histEl) return;
+    var vw = W.innerWidth || 1280, narrow = vw < 900;
+    var bw = narrow ? Math.max(280, vw - 16) : Math.max(340, Math.min(800, Math.round(vw * 0.46)));
+    var sc = bw / 660, ks = kbEl.style, hs = histEl.style;
+    ks.transform = 'scale(' + sc + ')';
+    ks.right = (narrow ? 8 : 24) + 'px';
+    if (narrow) {
+      hs.left = '8px'; hs.right = '8px';
+      hs.top = Math.round(TB_H + 4 + (kbEl.offsetHeight || 300) * sc + 6) + 'px';
+    } else {
+      hs.left = '24px'; hs.right = (24 + bw + 20) + 'px'; hs.top = (TB_H + 4) + 'px';
+    }
   }
 
   // Dựng phần tử bằng createElement/textContent. KHÔNG dùng innerHTML: YouTube bật Trusted Types
@@ -510,6 +531,7 @@
     document.documentElement.appendChild(k);
     document.documentElement.appendChild(h);
     tbEl = t; kbEl = k; histEl = h;
+    layoutKb();
     updateSearchField();
     updateTelexKey();
   }
@@ -739,8 +761,45 @@
         if (r.top < m || r.bottom > vh - 40) W.scrollBy(0, (r.top + r.bottom) / 2 - (vh + TB_H) / 2);
       }
     }
+    safe(ringSoon);
   }
   function setItem(it) { setCur(it.el, it.act); }
+
+  // ---------- Khung chọn: lớp phủ nằm trên mọi thứ ----------
+  var ringEl = null, ringRaf = 0;
+  function updateRing() {
+    var el = cur;
+    if (!el || fs.on || !document.documentElement.contains(el) || isUi(el)) {
+      if (ringEl) ringEl.style.display = 'none';
+      return;
+    }
+    if (!ringEl || !document.documentElement.contains(ringEl)) {
+      ringEl = mk('div', { id: '__ytring' });
+      document.documentElement.appendChild(ringEl);
+    }
+    var r = el.getBoundingClientRect(), s = ringEl.style;
+    if (r.width < 4 || r.height < 4 || r.bottom <= TB_H || r.top >= W.innerHeight) { s.display = 'none'; return; }
+    s.left = Math.round(r.left - 2) + 'px';
+    s.top = Math.round(r.top - 2) + 'px';
+    s.width = Math.round(r.width + 4) + 'px';
+    s.height = Math.round(r.height + 4) + 'px';
+    s.display = 'block';
+  }
+  // Bố cục có thể dịch chuyển ngay sau khi chọn/cuộn (ảnh tải xong...) nên cập nhật thêm vài lần
+  function ringSoon() {
+    updateRing();
+    setTimeout(function () { safe(updateRing); }, 80);
+    setTimeout(function () { safe(updateRing); }, 300);
+  }
+  function ringOnScroll() {
+    if (ringRaf) return;
+    ringRaf = (W.requestAnimationFrame || function (f) { return setTimeout(f, 16); })(function () {
+      ringRaf = 0;
+      safe(updateRing);
+    });
+  }
+  W.addEventListener('scroll', ringOnScroll, true);
+  W.addEventListener('resize', function () { ringOnScroll(); safe(layoutKb); }, false);
 
   function inList(el, cands) {
     for (var i = 0; i < cands.length; i++) if (cands[i].el === el) return true;
@@ -1050,6 +1109,7 @@
     safe(addCss);
     safe(applyClasses);
     safe(ensureUi);
+    safe(updateRing);
     safe(function () {
       if (/^\/watch/.test(location.pathname)) {
         if (C.touch) {
@@ -1196,3 +1256,4 @@
     _t: { pick: pick, firstOf: firstOf, fmt: fmt, telexAdd: telexAdd, stripAds: stripAds, collect: collect, vkey: vkey, targetQ: targetQ }
   };
 })();
+
